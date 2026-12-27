@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   useApp,
@@ -47,15 +47,27 @@ export function Auth({ register = false }) {
     { state } = useLocation();
   const [error, fail] = useState(""),
     [busy, wait] = useState(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, [busy]);
   async function submit(e: Form) {
     e.preventDefault();
+    if (busy) return;
+    setSlow(false);
     wait(true);
     fail("");
     const { email, password, ...profile } = values(e);
     try {
       const { data } = await api.post<User>(
         register ? "/auth/register" : "/auth/login",
-        { email, password, profile: register ? profile : undefined },
+        {
+          email: email.trim(),
+          password,
+          profile: register ? profile : undefined,
+        },
       );
       identify(data);
       nav(state?.next || (data.role === "ADMIN" ? "/admin" : "/"), {
@@ -94,6 +106,12 @@ export function Auth({ register = false }) {
         {register && <Details />}
       </div>
       {error && <Status error={error} />}
+      {busy && slow && (
+        <p role="status">
+          Waiting for AgriFlow to respond. The first request after inactivity
+          can take a couple of minutes. Keep this page open.
+        </p>
+      )}
       <button disabled={busy} className="btn w-full">
         {busy ? "Please wait…" : register ? "Register" : "Sign in"}
       </button>

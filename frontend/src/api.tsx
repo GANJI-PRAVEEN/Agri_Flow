@@ -65,15 +65,52 @@ export const api = axios.create({
 });
 export const session = () =>
   JSON.parse(sessionStorage.getItem("session") || "null") as User | null;
-api.interceptors.request.use((c) => {
+// A sleeping Render instance can take longer to start than our API timeout.
+// Share one readiness check and only retry the GET, never a credentials POST.
+export function readinessGate(url: string) {
+  let pending: Promise<void> | undefined;
+  let readyUntil = 0;
+  async function wait() {
+    const deadline = Date.now() + 180_000;
+    while (Date.now() < deadline) {
+      try {
+        const response = await axios.get(url, {
+          timeout: Math.max(1, Math.min(25_000, deadline - Date.now())),
+        });
+        if (response.data?.status === "UP") {
+          readyUntil = Date.now() + 60_000;
+          return;
+        }
+      } catch (e) {
+        if (!axios.isAxiosError(e) || (e.response && e.response.status < 500))
+          throw e;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+    throw new Error("API_NOT_READY");
+  }
+  return () => {
+    if (Date.now() < readyUntil) return Promise.resolve();
+    return (pending ??= wait().finally(() => {
+      pending = undefined;
+    }));
+  };
+}
+const base = new URL(api.defaults.baseURL || "/api", window.location.origin);
+const ready = base.hostname.endsWith(".onrender.com")
+  ? readinessGate(new URL("/health", base).href)
+  : undefined;
+const isAuth = (url?: string) => url?.startsWith("/auth/");
+api.interceptors.request.use(async (c) => {
+  await ready?.();
   const u = session();
-  if (u) c.headers.Authorization = "Bearer " + u.token;
+  if (u && !isAuth(c.url)) c.headers.Authorization = "Bearer " + u.token;
   return c;
 });
 api.interceptors.response.use(
   (r) => r,
   (e) => {
-    if (e.response?.status === 401 && session()) {
+    if (e.response?.status === 401 && !isAuth(e.config?.url) && session()) {
       sessionStorage.removeItem("session");
       location.assign("/login");
     }
@@ -81,10 +118,22 @@ api.interceptors.response.use(
   },
 );
 export function message(e: unknown) {
-  return axios.isAxiosError(e)
-    ? e.response?.data?.message ||
-        "Could not complete the request. Check your connection and try again."
-    : "Check the input format and try again.";
+  if (e instanceof Error && e.message === "API_NOT_READY")
+    return "AgriFlow is still starting or unavailable. Try again in a minute.";
+  if (!axios.isAxiosError(e)) return "Check the input format and try again.";
+  if (e.response?.data?.message) return e.response.data.message;
+  if (e.response?.status === 401) return "Incorrect email or password.";
+  if (e.response?.status === 429)
+    return "Too many attempts. Try again in a minute.";
+  if (e.code === "ECONNABORTED")
+    return "The server took too long to respond. Please try again.";
+  if (e.response)
+    return (
+      "The server returned an error (" +
+      e.response.status +
+      "). Please try again."
+    );
+  return "Unable to reach AgriFlow. Check your connection and try again.";
 }
 export function useData<T>(url: string) {
   const [state, set] = useState<{ key: string; data?: T; error?: string }>({
