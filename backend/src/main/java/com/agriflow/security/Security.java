@@ -69,6 +69,7 @@ public class Security {
           .permitAll()
           .requestMatchers(
             GET,
+            "/health",
             "/api/prices/**",
             "/api/commodities/**",
             "/api/markets",

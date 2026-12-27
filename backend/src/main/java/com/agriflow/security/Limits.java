@@ -28,6 +28,10 @@ public class Limits extends OncePerRequestFilter {
     FilterChain chain
   ) throws IOException, ServletException {
     String path = req.getRequestURI();
+    if ("/health".equals(path)) {
+      chain.doFilter(req, res);
+      return;
+    }
     boolean heavy =
       path.startsWith("/api/auth/") ||
       path.endsWith("/analyze") ||

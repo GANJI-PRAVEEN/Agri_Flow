@@ -1,0 +1,54 @@
+services:
+  - type: web
+    name: agriflow-api
+    runtime: docker
+    region: singapore
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: off
+    envVars:
+      - key: PGHOST
+        fromDatabase:
+          name: agriflow-postgres
+          property: host
+      - key: PGPORT
+        fromDatabase:
+          name: agriflow-postgres
+          property: port
+      - key: PGDATABASE
+        fromDatabase:
+          name: agriflow-postgres
+          property: database
+      - key: PGUSER
+        fromDatabase:
+          name: agriflow-postgres
+          property: user
+      - key: PGPASSWORD
+        fromDatabase:
+          name: agriflow-postgres
+          property: password
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DEMO_MODE
+        value: "false"
+      - key: IMPORT_TELANGANA_HISTORY
+        value: "true"
+      - key: JAVA_TOOL_OPTIONS
+        value: "-Xmx240m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -Xss512k"
+      - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
+        value: "4"
+      - key: SPRINGDOC_API_DOCS_ENABLED
+        value: "false"
+      - key: SPRINGDOC_SWAGGER_UI_ENABLED
+        value: "false"
+
+databases:
+  - name: agriflow-postgres
+    region: singapore
+    plan: free
+    postgresMajorVersion: "17"
+    databaseName: agriflow
+    ipAllowList: []
