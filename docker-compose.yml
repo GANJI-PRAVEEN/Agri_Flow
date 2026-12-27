@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${PGDATABASE:-agriflow}
+      POSTGRES_USER: ${PGUSER:-agriflow}
+      POSTGRES_PASSWORD: ${PGPASSWORD:?Set PGPASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      JDBC_URL: jdbc:postgresql://db:5432/${PGDATABASE:-agriflow}
+      PGUSER: ${PGUSER:-agriflow}
+      PGPASSWORD: ${PGPASSWORD:?}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173,http://127.0.0.1:5173}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      MAX_PRICE_AGE_DAYS: ${MAX_PRICE_AGE_DAYS:-3}
+      OSRM_URL: ${OSRM_URL:-}
+      GEOCODER_URL: ${GEOCODER_URL:-}
+      GEO_USER_AGENT: ${GEO_USER_AGENT:-AgriFlow}
+    ports: ["127.0.0.1:8080:8080"]
+  frontend:
+    build: ./frontend
+    depends_on: [backend]
+    ports: ["127.0.0.1:5173:80"]
+  ingestion:
+    profiles: [live]
+    build: ./data-ingestion
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    environment:
+      PGHOST: db
+      PGDATABASE: ${PGDATABASE:-agriflow}
+      PGUSER: ${PGUSER:-agriflow}
+      PGPASSWORD: ${PGPASSWORD:?}
+      DATA_GOV_KEY: ${DATA_GOV_KEY:-}
+      PRICE_STATE: ${PRICE_STATE:-}
+      INTERVAL_SECONDS: ${INTERVAL_SECONDS:-21600}
+    volumes:
+      - ./imports:/imports:ro
+volumes:
+  pgdata:
